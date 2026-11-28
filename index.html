@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TranspareVoice</title>
+<link rel="icon" type="image/png" href="web/favicon.png">
+<link rel="apple-touch-icon" href="web/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+<script>tailwind.config = { theme: { extend: { fontFamily: { sans: ['"IBM Plex Sans Arabic"', 'system-ui', 'sans-serif'] } } } }</script>
+<style>
+  body { background-color: #fff; background-image: radial-gradient(#e7e5e4 1px, transparent 1px); background-size: 22px 22px; }
+  :focus-visible { outline: 2px solid #18181b; outline-offset: 3px; }
+  @keyframes slide { from { transform: translateX(100%); } to { transform: translateX(-250%); } }
+  .indeterminate { width: 40% !important; animation: slide 1.2s ease-in-out infinite; }
+</style>
+</head>
+<body class="min-h-screen text-zinc-700 font-sans antialiased">
+<main class="max-w-3xl mx-auto px-4 py-12 sm:py-20">
+
+  <h1 class="text-3xl sm:text-5xl font-bold text-center text-zinc-900 leading-tight">تحويل الصوت إلى نص مجاناً</h1>
+  <p class="mt-4 text-center text-zinc-500 text-base sm:text-lg leading-8">ارفع ملف صوت أو فيديو، أو سجّل بصوتك، وخذ النص خلال ثوانٍ.</p>
+
+  <section id="drop" class="mt-10 rounded-3xl border-2 border-dashed border-zinc-300 bg-zinc-50/90 px-5 py-10 sm:py-12 flex flex-col items-center gap-5 transition">
+    <!-- illustration: sound waves turning into a text document -->
+    <svg class="w-56 h-28" viewBox="0 0 240 120" aria-hidden="true">
+      <g fill="#d4d4d8">
+        <rect x="8" y="54" width="4" height="12" rx="2"/><rect x="18" y="46" width="4" height="28" rx="2"/><rect x="28" y="38" width="4" height="44" rx="2"/><rect x="38" y="50" width="4" height="20" rx="2"/><rect x="48" y="42" width="4" height="36" rx="2"/><rect x="58" y="52" width="4" height="16" rx="2"/><rect x="68" y="46" width="4" height="28" rx="2"/>
+        <rect x="168" y="48" width="4" height="24" rx="2"/><rect x="178" y="40" width="4" height="40" rx="2"/><rect x="188" y="52" width="4" height="16" rx="2"/><rect x="198" y="44" width="4" height="32" rx="2"/><rect x="208" y="54" width="4" height="12" rx="2"/><rect x="218" y="48" width="4" height="24" rx="2"/><rect x="228" y="56" width="4" height="8" rx="2"/>
+      </g>
+      <path d="M88 14h50l18 18v74a6 6 0 0 1-6 6H88a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6z" fill="#e0f2fe" stroke="#7dd3fc" stroke-width="2"/>
+      <path d="M138 14v18h18" fill="#bae6fd" stroke="#7dd3fc" stroke-width="2" stroke-linejoin="round"/>
+      <text x="119" y="82" text-anchor="middle" font-family="Georgia, serif" font-size="46" font-weight="700" fill="#38bdf8">T</text>
+      <g font-family="system-ui, sans-serif" font-size="10" font-weight="600">
+        <rect x="64" y="20" width="30" height="16" rx="4" fill="#fff" stroke="#e4e4e7"/><text x="79" y="31.5" text-anchor="middle" fill="#3b82f6">m4a</text>
+        <rect x="146" y="58" width="30" height="16" rx="4" fill="#fff" stroke="#e4e4e7"/><text x="161" y="69.5" text-anchor="middle" fill="#f43f5e">mp3</text>
+        <rect x="66" y="84" width="30" height="16" rx="4" fill="#fff" stroke="#e4e4e7"/><text x="81" y="95.5" text-anchor="middle" fill="#10b981">wav</text>
+      </g>
+    </svg>
+
+    <label class="flex items-center gap-2 text-sm text-zinc-500">لغة الكلام:
+      <select id="lang" class="rounded-lg bg-white border border-zinc-200 px-2.5 py-1.5 text-zinc-700">
+        <option value="ar">العربية</option>
+        <option value="en">English</option>
+        <option value="">تلقائي</option>
+      </select>
+    </label>
+
+    <button id="rec" class="w-full max-w-sm flex items-center justify-center gap-2.5 rounded-xl py-3.5 bg-zinc-900 hover:bg-zinc-800 text-white font-medium transition disabled:opacity-40 disabled:cursor-not-allowed">
+      <span id="recDot" class="w-4 h-4 rounded-full bg-rose-500 ring-2 ring-white/90"></span>
+      <span id="recLabel">ابدأ التسجيل</span>
+    </button>
+
+    <label id="pick" class="w-full max-w-sm flex items-center justify-center gap-2 rounded-xl py-3.5 bg-zinc-200/70 hover:bg-zinc-200 text-zinc-800 font-medium cursor-pointer transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 20h16"/></svg>
+      اختر ملفاً من جهازك
+      <input id="file" type="file" accept="audio/*,video/*" class="sr-only">
+    </label>
+
+    <p class="text-xs sm:text-sm text-zinc-400 text-center">صوت أو فيديو: mp3، wav، m4a، mp4، webm · أو اسحب الملف وأفلته هنا</p>
+
+    <div id="progress" hidden class="w-full max-w-sm space-y-2">
+      <div class="h-1.5 rounded-full bg-zinc-200 overflow-hidden"><div id="bar" class="h-full w-0 bg-zinc-900 rounded-full transition-all"></div></div>
+    </div>
+    <p id="status" role="status" aria-live="polite" class="text-sm text-zinc-500 text-center empty:hidden"></p>
+  </section>
+
+  <section id="result" hidden class="mt-6 rounded-3xl border border-zinc-200 bg-white shadow-sm p-5 sm:p-6 space-y-4">
+    <div class="flex items-center justify-between gap-3">
+      <div>
+        <h2 class="font-semibold text-zinc-900">النص</h2>
+        <p id="meta" class="text-xs text-zinc-400 mt-0.5"></p>
+      </div>
+      <div class="flex gap-2">
+        <button id="copy" class="whitespace-nowrap px-3.5 py-2 rounded-lg text-sm bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">نسخ</button>
+        <button id="save" class="whitespace-nowrap px-3.5 py-2 rounded-lg text-sm bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">تحميل txt</button>
+      </div>
+    </div>
+    <textarea id="out" dir="auto" aria-label="النص المستخرج" class="w-full min-h-[220px] rounded-xl bg-zinc-50 border border-zinc-200 p-4 leading-8 text-[17px] text-zinc-800 resize-y focus:outline-none focus:border-zinc-400"></textarea>
+  </section>
+</main>
+
+<script type="module">
+import { splitAudio, encodeMp3 } from './split.js';
+const $ = id => document.getElementById(id);
+const status = t => $('status').textContent = t;
+let recorder, timer, busy = false;
+
+function setBusy(b) {
+  busy = b;
+  $('rec').disabled = b;
+  $('pick').classList.toggle('pointer-events-none', b);
+  $('pick').classList.toggle('opacity-40', b);
+  $('progress').hidden = !b;
+}
+
+async function transcribe(blob, name) {
+  if (busy) return;
+  setBusy(true);
+  $('bar').classList.add('indeterminate');
+  const t0 = performance.now();
+  try {
+    status('عم يقرأ الصوت...');
+    // A 16kHz AudioContext resamples to what Whisper expects and pulls the audio track out of videos
+    const ctx = new AudioContext({ sampleRate: 16000 });
+    const audio = (await ctx.decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
+    ctx.close();
+
+    // 10-minute chunks (~2.4MB MP3 each, under Groq's 25MB limit), all sent in parallel
+    const chunks = splitAudio(audio, 16000, 600);
+    let done = 0;
+    status('عم يحوّل الصوت لنص...');
+    const texts = await Promise.all(chunks.map(async c => {
+      const fd = new FormData();
+      fd.append('file', encodeMp3(c), 'audio.mp3');
+      fd.append('model', 'whisper-large-v3-turbo');
+      if ($('lang').value) fd.append('language', $('lang').value);
+      const r = await fetch('/api/transcribe', { method: 'POST', body: fd });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error?.message || 'HTTP ' + r.status);
+      if (chunks.length > 1) { $('bar').classList.remove('indeterminate'); $('bar').style.width = (++done / chunks.length) * 100 + '%'; }
+      return j.text.trim();
+    }));
+
+    $('out').value = texts.filter(Boolean).join(' ');
+    const mins = audio.length / 16000 / 60;
+    $('meta').textContent = `${name} · ${mins < 1 ? Math.round(mins * 60) + ' ثانية' : mins.toFixed(1) + ' دقيقة'} صوت · خلص خلال ${((performance.now() - t0) / 1000).toFixed(1)} ثانية`;
+    $('result').hidden = false;
+    $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    status('');
+  } catch (e) {
+    status('صار خطأ: ' + e.message);
+  } finally {
+    $('bar').classList.remove('indeterminate');
+    $('bar').style.width = '0';
+    setBusy(false);
+  }
+}
+
+$('file').onchange = () => { const f = $('file').files[0]; f && transcribe(f, f.name); $('file').value = ''; };
+$('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('border-zinc-500', 'bg-zinc-100'); };
+$('drop').ondragleave = () => $('drop').classList.remove('border-zinc-500', 'bg-zinc-100');
+$('drop').ondrop = e => {
+  e.preventDefault();
+  $('drop').classList.remove('border-zinc-500', 'bg-zinc-100');
+  const f = e.dataTransfer.files[0];
+  f && transcribe(f, f.name);
+};
+
+$('rec').onclick = async () => {
+  if (recorder?.state === 'recording') return recorder.stop();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const parts = [], start = Date.now();
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => parts.push(e.data);
+    recorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      clearInterval(timer);
+      $('recDot').className = 'w-4 h-4 rounded-full bg-rose-500 ring-2 ring-white/90';
+      $('recLabel').textContent = 'ابدأ التسجيل';
+      transcribe(new Blob(parts, { type: recorder.mimeType }), 'تسجيل صوتي');
+    };
+    recorder.start();
+    $('recDot').className = 'w-3.5 h-3.5 rounded-sm bg-rose-500 animate-pulse';
+    $('recLabel').textContent = 'إيقاف التسجيل · 00:00';
+    status('عم يسجّل... احكِ براحتك');
+    timer = setInterval(() => {
+      const s = Math.floor((Date.now() - start) / 1000);
+      $('recLabel').textContent = `إيقاف التسجيل · ${String(s / 60 | 0).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }, 500);
+  } catch (e) {
+    status('ما قدرت أوصل للميكروفون: ' + e.message);
+  }
+};
+
+$('copy').onclick = () => navigator.clipboard.writeText($('out').value).then(() => { $('copy').textContent = 'تم ✓'; setTimeout(() => $('copy').textContent = 'نسخ', 1500); });
+$('save').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([$('out').value], { type: 'text/plain;charset=utf-8' }));
+  a.download = 'transcript.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+</script>
+</body>
+</html>
