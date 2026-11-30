@@ -9,6 +9,7 @@ const PORT = process.env.PORT || 3000;
 // whitelist instead of serving the folder, so .env and server.js can never be downloaded
 const files = {
   '/': ['index.html', 'text/html; charset=utf-8'],
+  '/history.html': ['history.html', 'text/html; charset=utf-8'],
   '/split.js': ['split.js', 'text/javascript'],
   '/web/favicon.png': ['web/favicon.png', 'image/png'],
   '/web/apple-touch-icon.png': ['web/apple-touch-icon.png', 'image/png'],

@@ -26,13 +26,14 @@ class MainActivity : FlutterActivity() {
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "transparevoice")
         channel.setMethodCallHandler { call, result ->
             // read the share intent on the main thread, then do file IO in the background
-            val shared = if (call.method == "takeSharedFile") takeSharedUri() else null
+            val shared = if (call.method == "takeSharedFiles") takeSharedUris() else emptyList()
             thread {
                 try {
                     val r: Any? = when (call.method) {
-                        "takeSharedFile" -> shared?.let { copyToCache(it) }
+                        "takeSharedFiles" -> shared.mapIndexed { n, uri -> copyToCache(uri, n) }
                         "extractAudio" -> extractAudio(call.argument<String>("path")!!)
                         "saveToMusic" -> saveToMusic(call.argument<String>("path")!!)
+                        "openUrl" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url")!!))).let { null }
                         else -> return@thread runOnUiThread { result.notImplemented() }
                     }
                     runOnUiThread { result.success(r) }
@@ -50,22 +51,30 @@ class MainActivity : FlutterActivity() {
         channel.invokeMethod("shareReceived", null)
     }
 
-    private fun takeSharedUri(): Uri? {
-        val i = intent ?: return null
-        if (i.action != Intent.ACTION_SEND) return null
-        val uri = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM)
-        intent = Intent() // consume it so a rotation/restart doesn't transcribe the same file twice
-        return uri
+    // keeps the order the sharing app sent them in
+    private fun takeSharedUris(): List<Uri> {
+        val i = intent ?: return emptyList()
+        val uris: List<Uri> = when (i.action) {
+            Intent.ACTION_SEND -> listOfNotNull(
+                if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE ->
+                (if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") i.getParcelableArrayListExtra(Intent.EXTRA_STREAM)) ?: emptyList()
+            else -> return emptyList()
+        }
+        intent = Intent() // consume it so a rotation/restart doesn't transcribe the same files twice
+        return uris
     }
 
-    private fun copyToCache(uri: Uri): String {
+    private fun copyToCache(uri: Uri, n: Int): String {
         var name = "shared"
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0)?.let { n -> name = n }
         }
         // the name comes from another app: keep only the last path segment so it can't escape the cache dir
-        val out = File(File(cacheDir, "shared").apply { mkdirs() }, File(name).name)
+        // one folder per file so two shares with the same name don't overwrite each other
+        val out = File(File(cacheDir, "shared/$n").apply { mkdirs() }, File(name).name)
         contentResolver.openInputStream(uri)!!.use { input -> out.outputStream().use { input.copyTo(it) } }
         return out.path
     }

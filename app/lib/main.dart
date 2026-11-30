@@ -7,8 +7,15 @@ import 'package:http/http.dart' as http;
 
 // Passed at build time: flutter run --dart-define-from-file=../.env
 const groqKey = String.fromEnvironment('GROQ_API_KEY');
+// Supabase project: every transcription is saved there so history.html on the laptop can see it
+const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+const supabaseKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+const myWhatsApp = '970597532729'; // wa.me wants the number without + or leading zeros
 const native = MethodChannel('transparevoice');
 const videoExts = {'mp4', 'mov', '3gp', 'mkv', 'avi', 'webm'};
+
+String numbered(List<String> texts) =>
+    [for (var i = 0; i < texts.length; i++) 'الفويس ${i + 1}\n${texts[i].isEmpty ? '(ما في كلام)' : texts[i]}'].join('\n\n');
 
 void main() => runApp(const App());
 
@@ -50,9 +57,11 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> _takeShared() async {
-    final path = await native.invokeMethod<String>('takeSharedFile');
-    if (path == null || !mounted) return;
-    if (!_isVideo(path)) return _transcribe(path);
+    final paths = await native.invokeListMethod<String>('takeSharedFiles') ?? [];
+    if (paths.isEmpty || !mounted) return;
+    if (paths.length > 1) return _transcribe(paths);
+    final path = paths.first;
+    if (!_isVideo(path)) return _transcribe(paths);
     // a shared video: let the user pick what to do with it
     final toAudio = await showModalBottomSheet<bool>(
       context: context,
@@ -71,7 +80,7 @@ class _HomeState extends State<Home> {
       ),
     );
     if (toAudio == true) _videoToAudio(path);
-    if (toAudio == false) _transcribe(path);
+    if (toAudio == false) _transcribe(paths);
   }
 
   bool _isVideo(String path) => videoExts.contains(path.split('.').last.toLowerCase());
@@ -94,26 +103,72 @@ class _HomeState extends State<Home> {
     return files.isEmpty ? null : files.first.path;
   }
 
-  Future<void> _transcribe(String path) => _run('عم يحوّل الصوت لنص...', () async {
+  // several files (shared together) come out numbered, in the order they were shared
+  Future<void> _transcribe(List<String> paths) => _run('عم يحوّل الصوت لنص...', () async {
         if (groqKey.isEmpty) throw 'مفتاح Groq ناقص: شغّل التطبيق مع --dart-define-from-file=../.env';
         final t0 = DateTime.now();
         audioPath = null;
-        // send only the audio track of videos: much smaller upload, and under Groq's 25MB limit
-        if (_isVideo(path)) audioPath = path = (await native.invokeMethod<String>('extractAudio', {'path': path}))!;
-        var name = path.split('/').last;
-        // WhatsApp voice notes are .opus files, which are Ogg inside; Groq only knows the .ogg name
-        if (name.endsWith('.opus')) name = '${name.substring(0, name.length - 5)}.ogg';
-        final req = http.MultipartRequest('POST', Uri.parse('https://api.groq.com/openai/v1/audio/transcriptions'))
-          ..headers['Authorization'] = 'Bearer $groqKey'
-          ..fields['model'] = 'whisper-large-v3-turbo'
-          ..files.add(await http.MultipartFile.fromPath('file', path, filename: name));
-        if (lang.isNotEmpty) req.fields['language'] = lang;
-        final res = await http.Response.fromStream(await req.send());
-        final j = jsonDecode(utf8.decode(res.bodyBytes));
-        if (res.statusCode != 200) throw j['error']?['message'] ?? 'HTTP ${res.statusCode}';
-        final secs = DateTime.now().difference(t0).inMilliseconds / 1000;
-        setState(() => (text = (j['text'] as String).trim(), meta = '$name · خلص خلال ${secs.toStringAsFixed(1)} ثانية'));
+        if (paths.length == 1) {
+          final (t, name) = await _whisper(paths.first);
+          _done(t, name, t0);
+          return _remember([(name, t)]);
+        }
+        final texts = <String>[], saved = <(String, String)>[];
+        for (var i = 0; i < paths.length; i++) {
+          setState(() => status = 'عم يحوّل الفويس ${i + 1} من ${paths.length}...');
+          try {
+            final (t, name) = await _whisper(paths[i]);
+            texts.add(t);
+            saved.add(('الفويس ${i + 1} · $name', t));
+          } catch (e) {
+            // one bad file shouldn't throw away the others' text
+            texts.add('(صار خطأ: ${e is PlatformException ? e.message : e})');
+          }
+        }
+        audioPath = null; // saving the audio only makes sense for a single video
+        _done(numbered(texts), '${paths.length} فويسات', t0);
+        await _remember(saved);
       });
+
+  // saves to the site's history; a failure only warns, the text is already on screen
+  Future<void> _remember(List<(String, String)> voices) async {
+    if (supabaseUrl.isEmpty) return;
+    setState(() => status = 'عم يحفظ بالسجل...');
+    try {
+      // one at a time so the ids (and the history page's order) follow the voices' order
+      for (final (name, t) in voices) {
+        final r = await http.post(Uri.parse('$supabaseUrl/rest/v1/voices'),
+            headers: {'content-type': 'application/json', 'apikey': supabaseKey},
+            body: jsonEncode({'name': name, 'text': t}));
+        if (r.statusCode != 201) throw 'HTTP ${r.statusCode}';
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما انحفظ بالسجل: $e')));
+    }
+  }
+
+  void _done(String t, String what, DateTime t0) {
+    final secs = DateTime.now().difference(t0).inMilliseconds / 1000;
+    setState(() => (text = t, meta = '$what · خلص خلال ${secs.toStringAsFixed(1)} ثانية'));
+  }
+
+  // returns (text, file name)
+  Future<(String, String)> _whisper(String path) async {
+    // send only the audio track of videos: much smaller upload, and under Groq's 25MB limit
+    if (_isVideo(path)) audioPath = path = (await native.invokeMethod<String>('extractAudio', {'path': path}))!;
+    var name = path.split('/').last;
+    // WhatsApp voice notes are .opus files, which are Ogg inside; Groq only knows the .ogg name
+    if (name.endsWith('.opus')) name = '${name.substring(0, name.length - 5)}.ogg';
+    final req = http.MultipartRequest('POST', Uri.parse('https://api.groq.com/openai/v1/audio/transcriptions'))
+      ..headers['Authorization'] = 'Bearer $groqKey'
+      ..fields['model'] = 'whisper-large-v3-turbo'
+      ..files.add(await http.MultipartFile.fromPath('file', path, filename: name));
+    if (lang.isNotEmpty) req.fields['language'] = lang;
+    final res = await http.Response.fromStream(await req.send());
+    final j = jsonDecode(utf8.decode(res.bodyBytes));
+    if (res.statusCode != 200) throw j['error']?['message'] ?? 'HTTP ${res.statusCode}';
+    return ((j['text'] as String).trim(), name);
+  }
 
   Future<void> _videoToAudio(String path) => _run('عم يطلّع الصوت من الفيديو...', () async {
         final audio = (await native.invokeMethod<String>('extractAudio', {'path': path}))!;
@@ -160,7 +215,7 @@ class _HomeState extends State<Home> {
                 const SizedBox(height: 12),
                 _button('حوّل صوت لنص', Icons.text_snippet_outlined, dark: true, onTap: () async {
                   final p = await _pick(FileType.any);
-                  if (p != null) _transcribe(p);
+                  if (p != null) _transcribe([p]);
                 }),
                 const SizedBox(height: 12),
                 _button('حوّل فيديو لصوت واحفظو', Icons.music_note_outlined, onTap: () async {
@@ -189,6 +244,12 @@ class _HomeState extends State<Home> {
                         Clipboard.setData(ClipboardData(text: text!));
                         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم النسخ ✓')));
                       },
+                    ),
+                    IconButton(
+                      tooltip: 'ابعت عالواتس',
+                      icon: const Icon(Icons.send_rounded),
+                      // opens the chat with the text filled in; WhatsApp only sends after the user taps send
+                      onPressed: () => native.invokeMethod('openUrl', {'url': 'https://wa.me/$myWhatsApp?text=${Uri.encodeComponent(text!)}'}),
                     ),
                     if (audioPath != null) IconButton(tooltip: 'حفظ الصوت', icon: const Icon(Icons.save_alt_rounded), onPressed: () => _save(audioPath!)),
                   ]),
