@@ -1,5 +1,5 @@
 // Offline support: every page and the CDN files it loads are cached, so the site opens without internet.
-const CACHE = 'tv-v6'; // bump on every release so phones fetch the new pages
+const CACHE = 'tv-v7'; // bump on every release so phones fetch the new pages
 const SHELL = ['./', 'app.js', 'store.js', 'player.js', 'id3.js', 'split.js', 'styles.css', 'icons.svg', 'manifest.json', 'music.html', 'history.html',
   'web/favicon.png', 'web/apple-touch-icon.png', 'web/icon-192.png', 'web/icon-512.png'];
 
@@ -13,18 +13,18 @@ self.onfetch = (e) => {
   // API calls must be live, never cached
   if (e.request.method !== 'GET' || e.request.url.includes('/api/')) return;
   const own = new URL(e.request.url).origin === location.origin;
+  // cache first: every page opens instantly and with no internet. New versions come from a changed sw.js:
+  // its install downloads every file fresh, then the app reloads once (see controllerchange in app.js).
   e.respondWith(caches.open(CACHE).then(async (c) => {
     const hit = await c.match(e.request, { ignoreSearch: true });
-    // fonts and libraries from CDNs never change: the cached copy is enough
-    if (hit && !own) return hit;
-    // the app's own files: newest from the network when online (so updates show at once), saved copy when offline
+    if (hit) return hit;
     try {
-      // no-cache: ask the server every time (cheap when unchanged); GitHub Pages lets browsers keep files 10 minutes otherwise
+      // no-cache: GitHub Pages lets browsers keep files 10 minutes, which would store an old copy
       const r = own ? await fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }) : await fetch(e.request);
       if (r.ok || r.type === 'opaque') c.put(e.request, r.clone());
       return r;
     } catch {
-      return hit || Response.error();
+      return Response.error();
     }
   }));
 };

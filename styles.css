@@ -44,6 +44,8 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
 html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+/* sideways swipes switch tabs, so the browser must not treat them as back / forward */
+html, body { overscroll-behavior-x: none; }
 body {
   font: 400 16px/24px var(--font);
   color: var(--text);
@@ -375,3 +377,26 @@ dialog.menu { margin-bottom: max(12px, env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* page change: slide in from the side the finger came from, or fade for taps */
+#view.enter { animation: page-in .22s var(--ease); }
+#view.enter-r { animation: from-left .26s var(--ease); }
+#view.enter-l { animation: from-right .26s var(--ease); }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes from-left { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes from-right { from { opacity: 0; transform: translateX(28px); } }
+
+/* long-press selection */
+[data-sel] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.sel-check { display: none; width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--border); place-items: center; color: transparent; }
+body.selecting #view .sel-check { display: grid; }
+body.selecting #view [data-sel] .iconbtn, body.selecting #view [data-sel] .reorder { display: none; }
+body.selecting #view [data-sel] { cursor: pointer; }
+.row.selected { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--surface)); }
+.row.selected .sel-check { background: var(--grad); border-color: transparent; color: #fff; }
+body.selecting .mini:not(.selbar) { display: none; }
+body.selecting { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 96px); }
+.selbar { gap: 6px; padding-inline-start: 6px; }
+.selbar .main { padding-inline-start: 4px; }
+.selbar .btn.sm { min-height: 40px; }
+.iconbtn.danger { color: var(--error); }

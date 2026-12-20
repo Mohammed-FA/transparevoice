@@ -9,7 +9,8 @@ const $ = (id) => document.getElementById(id);
 const lang = () => (localStorage.lang === 'en' ? 'en' : 'ar');
 const t = (ar, en) => (lang() === 'en' ? en : ar);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const ic = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="icons.svg#${name}"/></svg>`;
+// icons point at the sprite put into the page at start, so drawing a page never fetches anything
+const ic = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const locale = () => (lang() === 'en' ? 'en' : 'ar-u-nu-latn');
 const fmtTime = (sec) => {
   const s = Math.max(0, Math.floor(sec || 0)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, '0');
@@ -29,6 +30,11 @@ const S = {
 const TX = { file: null, name: '', size: 0, duration: 0, lang: localStorage.txLang ?? 'ar', state: 'idle', stage: '', parts: [], text: '', error: '', ctl: null, t0: 0, took: 0, entryId: null };
 const REC = { state: 'idle', ms: 0, since: 0 };
 const song = (id) => S.songs.find((s) => s.id === +id);
+// long-press selection: kind is 'song' or 'hist'; ctx is the song list it started in
+const SEL = { kind: null, ids: new Set(), ctx: '' };
+const isSel = (kind, id) => SEL.kind === kind && SEL.ids.has(+id);
+const exitSel = () => { SEL.kind = null; SEL.ids = new Set(); SEL.ctx = ''; };
+let swipeDir = null;
 
 /* ---------- theme and language ---------- */
 const mq = matchMedia('(prefers-color-scheme: dark)');
@@ -66,7 +72,8 @@ const searchBox = (id, value, placeholder) => `<label class="search">${ic('searc
 function songRow(s, ctx, extra = '') {
   const playing = P.current()?.id === s.id;
   const sub = [s.artist, s.duration ? fmtTime(s.duration) : ''].filter(Boolean).join(' · ') || t('أغنية محلية', 'Local song');
-  return `<div class="row ${playing ? 'playing' : ''}">
+  return `<div class="row ${playing ? 'playing' : ''} ${isSel('song', s.id) ? 'selected' : ''}" data-sel="song" data-id="${s.id}" data-ctx="${esc(ctx)}">
+    <span class="sel-check" aria-hidden="true">${ic('check', 'xs')}</span>
     <button class="row-hit" data-act="playIn" data-ctx="${esc(ctx)}" data-id="${s.id}" aria-label="${t('تشغيل', 'Play')} ${esc(s.name)}">
       ${cover(s)}<span class="main"><span class="title">${esc(s.name)}</span><span class="sub">${playing && !P.audio.paused ? `${ic('audio-lines', 'xs')} ` : ''}${esc(sub)}</span></span></button>
     ${extra}
@@ -77,7 +84,8 @@ function songRow(s, ctx, extra = '') {
 
 function histRow(h) {
   const meta = [fmtDate(h.at), h.duration ? fmtTime(h.duration) : '', h.lang !== undefined ? langName(h.lang) : ''].filter(Boolean).join(' · ');
-  return `<div class="row">
+  return `<div class="row ${isSel('hist', h.id) ? 'selected' : ''}" data-sel="hist" data-id="${h.id}">
+    <span class="sel-check" aria-hidden="true">${ic('check', 'xs')}</span>
     <a class="row-hit" href="#/history/${h.id}"><span class="badge-icon">${ic('file-text')}</span>
       <span class="main"><span class="title">${esc(h.name || t('فويس', 'Voice note'))}</span><span class="sub">${esc(meta)}</span><span class="snippet">${esc(h.text.slice(0, 160) || t('(ما في كلام)', '(no speech)'))}</span></span></a>
     <button class="iconbtn" data-act="histMenu" data-id="${h.id}" aria-label="${t('خيارات', 'Options')}">${ic('ellipsis-vertical')}</button>
@@ -387,8 +395,19 @@ function render() {
   const a = document.activeElement, id = a?.id, sel = [a?.selectionStart, a?.selectionEnd];
   $('view').innerHTML = html;
   if (id && $(id) && $(id) !== a && $('view').contains($(id))) { $(id).focus(); try { $(id).setSelectionRange(...sel); } catch {} }
-  if (path !== lastPath) { scrollTo(0, 0); lastPath = path; }
+  if (path !== lastPath) {
+    scrollTo(0, 0);
+    lastPath = path;
+    // slide in from the side the finger came from (or a soft fade for taps)
+    const v = $('view');
+    v.classList.remove('enter', 'enter-l', 'enter-r');
+    void v.offsetWidth;
+    v.classList.add(swipeDir === 'right' ? 'enter-r' : swipeDir === 'left' ? 'enter-l' : 'enter');
+    swipeDir = null;
+  }
   renderNav(tabOf[path.split('/')[0]] ?? '');
+  document.body.classList.toggle('selecting', !!SEL.kind);
+  renderSelBar();
   renderMini();
   renderPlayer();
   const q = afterQueue; afterQueue = [];
@@ -398,6 +417,19 @@ function render() {
 function renderNav(active) {
   const tabs = [['', 'house', t('الرئيسية', 'Home')], ['transcribe', 'audio-lines', t('التحويل', 'Transcribe')], ['music', 'music', t('أغانيي', 'Music')], ['history', 'history', t('السجل', 'History')], ['settings', 'settings', t('الإعدادات', 'Settings')]];
   $('tabbar').innerHTML = `<div class="inner">${tabs.map(([k, icon, label]) => `<a href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${ic(icon, 'sm')}<span>${label}</span></a>`).join('')}</div>`;
+}
+
+function renderSelBar() {
+  const el = $('selbar');
+  el.hidden = !SEL.kind;
+  if (!SEL.kind) return;
+  const n = SEL.ids.size, songs = SEL.kind === 'song', off = n ? '' : 'disabled';
+  el.innerHTML = `<button class="iconbtn" data-act="selCancel" aria-label="${t('إلغاء التحديد', 'Cancel selection')}">${ic('x')}</button>
+    <span class="main"><span class="title">${t(`${n} محدد`, `${n} selected`)}</span></span>
+    <button class="btn sm" data-act="selAll">${t('الكل', 'All')}</button>
+    ${songs ? `<button class="iconbtn" data-act="selFav" ${off} aria-label="${t('المفضلة', 'Favorite')}">${ic('heart')}</button>
+      <button class="iconbtn" data-act="selAdd" ${off} aria-label="${t('أضف لقائمة تشغيل', 'Add to playlist')}">${ic('list-plus')}</button>` : ''}
+    <button class="iconbtn danger" data-act="selDelete" ${off} aria-label="${t('حذف', 'Delete')}">${ic('trash-2')}</button>`;
 }
 
 /* ---------- players ---------- */
@@ -710,28 +742,35 @@ async function addSongs(files) {
   render();
 }
 
-async function deleteSong(s) {
-  if (!(await ask({ title: t(`حذف "${s.name}"؟`, `Delete "${s.name}"?`), text: t('رح تنحذف من مكتبتك ومن كل القوائم.', 'It will be removed from your library and all playlists.'), ok: t('حذف', 'Delete'), danger: true }))) return;
-  await db.del('songs', s.id);
-  S.songs = S.songs.filter((x) => x.id !== s.id);
-  for (const l of S.lists) if (l.songIds.includes(s.id)) { l.songIds = l.songIds.filter((id) => id !== s.id); await db.put('lists', l); }
-  dropCover(s.id);
-  P.forget(s.id);
-  toast(t('انحذفت الأغنية', 'Song deleted'));
+// one song (from its menu) or many (from long-press selection); true when done
+async function removeSongs(list) {
+  const title = list.length === 1 ? t(`حذف "${list[0].name}"؟`, `Delete "${list[0].name}"?`) : t(`حذف ${list.length} أغاني؟`, `Delete ${list.length} songs?`);
+  if (!(await ask({ title, text: t('رح تنحذف من مكتبتك ومن كل القوائم.', 'They will be removed from your library and all playlists.'), ok: t('حذف', 'Delete'), danger: true }))) return false;
+  const gone = new Set(list.map((s) => s.id));
+  for (const id of gone) { await db.del('songs', id); dropCover(id); P.forget(id); }
+  S.songs = S.songs.filter((x) => !gone.has(x.id));
+  for (const l of S.lists) if (l.songIds.some((id) => gone.has(id))) { l.songIds = l.songIds.filter((id) => !gone.has(id)); await db.put('lists', l); }
+  toast(list.length === 1 ? t('انحذفت الأغنية', 'Song deleted') : t(`انحذف ${list.length} أغاني`, `${list.length} songs deleted`));
   render();
+  return true;
 }
 
-async function addToList(s) {
+async function addToList(list) {
+  let done = false;
+  const put = async (l) => {
+    const fresh = list.filter((s) => !l.songIds.includes(s.id));
+    if (!fresh.length) return toast(t('موجودة أصلاً بهالقائمة', 'Already in this playlist'));
+    l.songIds.push(...fresh.map((s) => s.id));
+    await db.put('lists', l);
+    toast(t(`انضاف ${plural(fresh.length, 'أغنية', 'song')} لـ ${l.name}`, `Added ${plural(fresh.length, 'أغنية', 'song')} to ${l.name}`));
+    done = true;
+  };
   await menu(t('أضف لقائمة', 'Add to playlist'), [
-    ...S.lists.map((l) => ({ icon: 'list-music', label: l.name, run: async () => {
-      if (l.songIds.includes(s.id)) return toast(t('موجودة أصلاً بهالقائمة', 'Already in this playlist'));
-      l.songIds.push(s.id);
-      await db.put('lists', l);
-      toast(t(`انضافت لـ ${l.name}`, `Added to ${l.name}`));
-      render();
-    } })),
-    { icon: 'plus', label: t('قائمة جديدة...', 'New playlist...'), run: async () => { const l = await newList(); if (l) { l.songIds.push(s.id); await db.put('lists', l); render(); } } },
+    ...S.lists.map((l) => ({ icon: 'list-music', label: l.name, run: () => put(l) })),
+    { icon: 'plus', label: t('قائمة جديدة...', 'New playlist...'), run: async () => { const l = await newList(); if (l) await put(l); } },
   ]);
+  render();
+  return done;
 }
 
 async function newList() {
@@ -764,6 +803,42 @@ async function listMenu(l) {
 /* ---------- actions (event delegation: data-act on any button) ---------- */
 const act = {
   dlgCancel: () => dlg.close(''),
+  selCancel: () => { exitSel(); render(); },
+  selAll: () => {
+    const ids = [...document.querySelectorAll('#view [data-sel]')].map((r) => +r.dataset.id);
+    SEL.ids = new Set(ids.every((id) => SEL.ids.has(id)) ? [] : ids); // second tap clears
+    render();
+  },
+  selFav: async () => {
+    const list = [...SEL.ids].map(song).filter(Boolean), on = !list.every((s) => s.fav);
+    for (const s of list) { s.fav = on; await db.put('songs', s); }
+    toast(on ? t('انضافوا للمفضلة', 'Added to favorites') : t('انشالوا من المفضلة', 'Removed from favorites'));
+    exitSel(); render();
+  },
+  selAdd: async () => { if (await addToList([...SEL.ids].map(song).filter(Boolean))) { exitSel(); render(); } },
+  selDelete: async () => {
+    const ids = [...SEL.ids];
+    if (SEL.kind === 'hist') {
+      if (!(await ask({ title: t(`حذف ${ids.length} نصوص؟`, `Delete ${ids.length} transcripts?`), ok: t('حذف', 'Delete'), danger: true }))) return;
+      S.hist = S.hist.filter((h) => !SEL.ids.has(h.id));
+      setHistory(S.hist);
+      toast(t('انحذفت النصوص', 'Transcripts deleted'));
+      exitSel(); return render();
+    }
+    const list = ids.map(song).filter(Boolean);
+    const removeFromLibrary = async () => { if (await removeSongs(list)) { exitSel(); render(); } };
+    if (!SEL.ctx.startsWith('pl:')) return removeFromLibrary();
+    // inside a playlist: ask whether to take them out of the playlist or delete them for good
+    const l = S.lists.find((x) => x.id === +SEL.ctx.slice(3));
+    await menu(plural(ids.length, 'أغنية', 'song'), [
+      { icon: 'x', label: t('شيل من القائمة', 'Remove from playlist'), run: async () => {
+        l.songIds = l.songIds.filter((id) => !SEL.ids.has(id));
+        await db.put('lists', l);
+        exitSel(); render();
+      } },
+      { icon: 'trash-2', label: t('حذف من المكتبة', 'Remove from library'), danger: true, run: removeFromLibrary },
+    ]);
+  },
   openPlayer, closePlayer,
   toggle: () => P.toggle(),
   next: () => P.next(),
@@ -793,7 +868,7 @@ const act = {
     const s = song(id), inList = ctx?.startsWith('pl:');
     return menu(s.name, [
       { icon: 'play', label: t('تشغيل', 'Play'), run: () => act.playIn({ ctx: ctx === 'player' ? 'recent' : ctx, id }) },
-      { icon: 'list-plus', label: t('أضف لقائمة تشغيل', 'Add to playlist'), run: () => addToList(s) },
+      { icon: 'list-plus', label: t('أضف لقائمة تشغيل', 'Add to playlist'), run: () => addToList([s]) },
       { icon: 'pencil', label: t('تعديل الاسم', 'Rename'), run: async () => {
         const name = await ask({ title: t('اسم الأغنية', 'Song name'), value: s.name, ok: t('حفظ', 'Save') });
         if (name) { s.name = name; await db.put('songs', s); render(); }
@@ -804,7 +879,7 @@ const act = {
         await db.put('lists', l);
         render();
       } },
-      { icon: 'trash-2', label: t('حذف من المكتبة', 'Remove from library'), danger: true, run: () => deleteSong(s) },
+      { icon: 'trash-2', label: t('حذف من المكتبة', 'Remove from library'), danger: true, run: () => removeSongs([s]) },
     ]);
   },
   newList: async () => { if (await newList()) render(); },
@@ -917,7 +992,60 @@ const changes = {
   seekEnd: (el) => { P.audio.currentTime = +el.value; seeking = false; },
 };
 
+/* long press a song or transcript to select it; then taps add or remove more */
+let pressTimer = 0, pressAt = null, swallowClick = false;
+document.addEventListener('pointerdown', (e) => {
+  swallowClick = false;
+  const row = e.target.closest('#view [data-sel]');
+  if (!row || e.button > 0 || e.target.closest('[data-act]:not(.row-hit), a:not(.row-hit)')) return;
+  pressAt = [e.clientX, e.clientY];
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(() => {
+    swallowClick = true; // the finger lifting would otherwise also "tap" the row
+    if (SEL.kind !== row.dataset.sel) { exitSel(); SEL.kind = row.dataset.sel; SEL.ctx = row.dataset.ctx || ''; }
+    SEL.ids.add(+row.dataset.id);
+    navigator.vibrate?.(15);
+    render();
+  }, 450);
+});
+document.addEventListener('pointermove', (e) => { if (pressAt && Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]) > 10) clearTimeout(pressTimer); });
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { clearTimeout(pressTimer); pressAt = null; });
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-sel]')) e.preventDefault(); });
+
+/* swipe sideways to move between the bottom tabs */
+const TAB_ORDER = ['', 'transcribe', 'music', 'history', 'settings'];
+let touchFrom = null;
+document.addEventListener('touchstart', (e) => {
+  const p = e.touches[0];
+  const blocked = e.touches.length > 1 || SEL.kind || dlg.open || $('player').classList.contains('open')
+    || p.clientX < 24 || p.clientX > innerWidth - 24 // screen edges belong to the system back gesture
+    || e.target.closest('input, textarea, canvas, .tabbar, .mini, .selbar');
+  touchFrom = blocked ? null : { x: p.clientX, y: p.clientY, at: Date.now() };
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (!touchFrom) return;
+  const p = e.changedTouches[0], dx = p.clientX - touchFrom.x, dy = p.clientY - touchFrom.y, quick = Date.now() - touchFrom.at < 700;
+  touchFrom = null;
+  if (!quick || Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+  // the finger moving right opens the tab to the right of this one in the bar; in Arabic the bar runs right to left
+  const cur = TAB_ORDER.indexOf(tabOf[location.hash.replace(/^#\/?/, '').split('/')[0]] ?? '');
+  const next = TAB_ORDER[cur + ((dx > 0) === (document.documentElement.dir === 'rtl') ? -1 : 1)];
+  if (next === undefined) return;
+  swipeDir = dx > 0 ? 'right' : 'left';
+  location.hash = '#/' + next;
+}, { passive: true });
+
 document.addEventListener('click', (e) => {
+  if (swallowClick) { swallowClick = false; e.preventDefault(); return; }
+  if (SEL.kind) {
+    const row = e.target.closest('#view [data-sel]');
+    if (row) {
+      e.preventDefault(); // in selection mode a tap selects instead of playing or opening
+      const id = +row.dataset.id;
+      if (row.dataset.sel === SEL.kind) { SEL.ids.has(id) ? SEL.ids.delete(id) : SEL.ids.add(id); render(); }
+      return;
+    }
+  }
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   // menu items close the dialog first; their action then runs from menu()
@@ -929,6 +1057,7 @@ document.addEventListener('change', (e) => changes[e.target.dataset?.change]?.(e
 document.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-key-click]')) { e.preventDefault(); e.target.click(); }
   if (e.key === 'Escape' && $('player').classList.contains('open') && !dlg.open) closePlayer();
+  else if (e.key === 'Escape' && SEL.kind && !dlg.open) { exitSel(); render(); }
 });
 // textareas save when the app goes to the background too (iOS may never fire change)
 document.addEventListener('visibilitychange', () => { const el = document.activeElement; if (document.hidden && el?.dataset?.change) changes[el.dataset.change]?.(el); });
@@ -947,17 +1076,24 @@ document.addEventListener('drop', (e) => {
 });
 addEventListener('online', render);
 addEventListener('offline', render);
-addEventListener('hashchange', () => { if (dlg.open) dlg.close(''); render(); });
+addEventListener('hashchange', () => { if (dlg.open) dlg.close(''); exitSel(); render(); });
 
 /* ---------- start ---------- */
 applyTheme();
 applyLang();
+// put the icon sprite into the page once (from the offline cache after the first visit)
+try {
+  const svg = await (await fetch('icons.svg')).text();
+  document.body.insertAdjacentHTML('afterbegin', svg.replace('<svg ', '<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" ').replace(/<symbol id="/g, '<symbol id="i-'));
+} catch {} // without icons the app still works
 render();
 Promise.all([db.all('songs'), db.all('lists')])
   .then(([songs, lists]) => { S.songs = songs; S.lists = lists; S.loaded = true; render(); })
   .catch((e) => toast(t('ما قدرت أفتح مكتبة الأغاني: ', "Couldn't open the music library: ") + e.message));
 navigator.storage?.persist?.(); // asks the browser not to clear the songs when space runs low
 navigator.serviceWorker?.register('sw.js');
+// a home-screen app is resumed, not reopened, so look for a new version whenever it comes back
+document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {}); });
 // a new version took over: reload once to show it, unless that would cut off a recording, a transcription or a song
 const hadWorker = !!navigator.serviceWorker?.controller;
 navigator.serviceWorker?.addEventListener('controllerchange', () => {
