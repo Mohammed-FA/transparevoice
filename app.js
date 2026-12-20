@@ -951,3 +951,8 @@ Promise.all([db.all('songs'), db.all('lists')])
   .catch((e) => toast(t('ما قدرت أفتح مكتبة الأغاني: ', "Couldn't open the music library: ") + e.message));
 navigator.storage?.persist?.(); // asks the browser not to clear the songs when space runs low
 navigator.serviceWorker?.register('sw.js');
+// a new version took over: reload once to show it, unless that would cut off a recording, a transcription or a song
+const hadWorker = !!navigator.serviceWorker?.controller;
+navigator.serviceWorker?.addEventListener('controllerchange', () => {
+  if (hadWorker && TX.state !== 'working' && REC.state === 'idle' && P.audio.paused) location.reload();
+});
