@@ -15,21 +15,60 @@ const videoExts = {'mp4', 'mov', '3gp', 'mkv', 'avi', 'webm'};
 String numbered(List<String> texts) =>
     [for (var i = 0; i < texts.length; i++) 'الفويس ${i + 1}\n${texts[i].isEmpty ? '(ما في كلام)' : texts[i]}'].join('\n\n');
 
-void main() => runApp(const App());
+// VoiceMix colors, same tokens as the website (VoiceMix_Assets/Reference/Design-System.docx)
+const vmGradient = LinearGradient(colors: [Color(0xFF7C3AED), Color(0xFFC026D3)], begin: Alignment.topLeft, end: Alignment.bottomRight);
+
+ThemeData vmTheme(Brightness b) {
+  final dark = b == Brightness.dark;
+  final scheme = ColorScheme(
+    brightness: b,
+    primary: dark ? const Color(0xFFA855F7) : const Color(0xFF7138C5),
+    onPrimary: Colors.white,
+    secondary: dark ? const Color(0xFF7C3AED) : const Color(0xFF6325B3),
+    onSecondary: Colors.white,
+    error: dark ? const Color(0xFFFB7185) : const Color(0xFFB4233B),
+    onError: Colors.white,
+    surface: dark ? const Color(0xFF1D182C) : Colors.white,
+    onSurface: dark ? const Color(0xFFF8F5FF) : const Color(0xFF20182F),
+    surfaceContainerHighest: dark ? const Color(0xFF2B2140) : const Color(0xFFEEE8FA),
+    onSurfaceVariant: dark ? const Color(0xFFB9AECF) : const Color(0xFF625773),
+    outline: dark ? const Color(0xFF46365F) : const Color(0xFFDDD4EA),
+  );
+  return ThemeData(
+    colorScheme: scheme,
+    scaffoldBackgroundColor: dark ? const Color(0xFF100D1C) : const Color(0xFFF7F5FC),
+    fontFamily: 'IBM Plex Sans Arabic', // falls back to the system font when it isn't installed
+    appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: scheme.onSurface, elevation: 0, scrolledUnderElevation: 0),
+    cardTheme: CardThemeData(color: scheme.surface, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: scheme.outline))),
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+  );
+}
+
+// light / dark / system, saved on the phone
+final themeMode = ValueNotifier(ThemeMode.system);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final saved = (await SharedPreferences.getInstance()).getString('theme');
+  themeMode.value = ThemeMode.values.firstWhere((m) => m.name == saved, orElse: () => ThemeMode.system);
+  runApp(const App());
+}
 
 class App extends StatelessWidget {
   const App({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'TranspareVoice',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF18181B), surface: Colors.white),
-          scaffoldBackgroundColor: const Color(0xFFFAFAFA),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: themeMode,
+        builder: (context, mode, _) => MaterialApp(
+          title: 'VoiceMix',
+          debugShowCheckedModeBanner: false,
+          theme: vmTheme(Brightness.light),
+          darkTheme: vmTheme(Brightness.dark),
+          themeMode: mode,
+          builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
+          home: const Home(),
         ),
-        builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
-        home: const Home(),
       );
 }
 
@@ -174,24 +213,48 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final c = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 32, 20, 32),
           children: [
-            Center(child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.asset('assets/icon.png', width: 72, height: 72))),
-            const SizedBox(height: 16),
-            Text('تحويل الصوت إلى نص', textAlign: TextAlign.center, style: t.headlineMedium!.copyWith(fontWeight: FontWeight.bold, color: const Color(0xFF18181B))),
-            const SizedBox(height: 8),
-            Text('اختر ملف أو شارك فويس من الواتس للتطبيق مباشرة', textAlign: TextAlign.center, style: t.bodyMedium!.copyWith(color: Colors.black54)),
-            const SizedBox(height: 28),
+            Row(children: [
+              ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/icon.png', width: 40, height: 40)),
+              const SizedBox(width: 10),
+              Expanded(child: Text('VoiceMix', style: t.titleLarge!.copyWith(fontWeight: FontWeight.bold))),
+              IconButton(tooltip: 'سجل النصوص', icon: const Icon(Icons.history_rounded), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const History()))),
+              IconButton(tooltip: 'المظهر', icon: const Icon(Icons.contrast_rounded), onPressed: _pickTheme),
+            ]),
+            const SizedBox(height: 20),
+            // hero card in the VoiceMix gradient
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(gradient: vmGradient, borderRadius: BorderRadius.circular(24), boxShadow: [BoxShadow(color: const Color(0xFF7C3AED).withValues(alpha: .35), blurRadius: 24, offset: const Offset(0, 8))]),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('تحويل الصوت إلى نص', style: t.titleLarge!.copyWith(fontWeight: FontWeight.bold, color: Colors.white)),
+                    const SizedBox(height: 4),
+                    Text('اختر ملف أو شارك فويس من الواتس للتطبيق مباشرة', style: t.bodyMedium!.copyWith(color: Colors.white.withValues(alpha: .9))),
+                  ]),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  width: 64, height: 64,
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(18)),
+                  child: const Icon(Icons.mic_rounded, color: Colors.white, size: 36),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 20),
             _card(
               dashed: true,
               child: Column(children: [
-                const Icon(Icons.graphic_eq_rounded, size: 56, color: Color(0xFF38BDF8)),
-                const SizedBox(height: 16),
+                Icon(Icons.graphic_eq_rounded, size: 48, color: c.primary),
+                const SizedBox(height: 12),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const Text('لغة الكلام:  ', style: TextStyle(color: Colors.black54)),
+                  Text('لغة الكلام:  ', style: TextStyle(color: c.onSurfaceVariant)),
                   DropdownButton<String>(
                     value: lang,
                     underline: const SizedBox(),
@@ -213,8 +276,8 @@ class _HomeState extends State<Home> {
                   final p = await _pick(FileType.video);
                   if (p != null) _videoToAudio(p);
                 }),
-                if (busy) ...[const SizedBox(height: 20), const LinearProgressIndicator(color: Color(0xFF18181B), backgroundColor: Color(0xFFE4E4E7))],
-                if (status.isNotEmpty) ...[const SizedBox(height: 12), Text(status, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54))],
+                if (busy) ...[const SizedBox(height: 20), LinearProgressIndicator(color: c.primary, backgroundColor: c.surfaceContainerHighest, borderRadius: BorderRadius.circular(4))],
+                if (status.isNotEmpty) ...[const SizedBox(height: 12), Text(status, textAlign: TextAlign.center, style: TextStyle(color: c.onSurfaceVariant))],
               ]),
             ),
             if (text != null) ...[
@@ -225,7 +288,7 @@ class _HomeState extends State<Home> {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('النص', style: t.titleMedium!.copyWith(fontWeight: FontWeight.w600)),
-                        Text(meta ?? '', style: t.bodySmall!.copyWith(color: Colors.black38)),
+                        Text(meta ?? '', style: t.bodySmall!.copyWith(color: c.onSurfaceVariant)),
                       ]),
                     ),
                     IconButton(
@@ -247,48 +310,84 @@ class _HomeState extends State<Home> {
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(color: const Color(0xFFFAFAFA), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFE4E4E7))),
-                    child: SelectableText(text!.isEmpty ? '(ما في كلام بالصوت)' : text!, style: const TextStyle(fontSize: 17, height: 1.9, color: Color(0xFF27272A))),
+                    decoration: BoxDecoration(color: c.surfaceContainerHighest, borderRadius: BorderRadius.circular(14), border: Border.all(color: c.outline)),
+                    child: SelectableText(text!.isEmpty ? '(ما في كلام بالصوت)' : text!, style: TextStyle(fontSize: 17, height: 1.9, color: c.onSurface)),
                   ),
                 ]),
               ),
             ],
-            const SizedBox(height: 20),
-            TextButton.icon(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const History())),
-              icon: const Icon(Icons.history_rounded),
-              label: const Text('سجل النصوص'),
-            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _card({required Widget child, bool dashed = false}) => Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: dashed ? const Color(0xFFF4F4F5) : Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: const Color(0xFFD4D4D8), width: dashed ? 1.5 : 1),
-        ),
-        child: child,
-      );
+  Future<void> _pickTheme() async {
+    final mode = await showModalBottomSheet<ThemeMode>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (m, label, icon) in [
+            (ThemeMode.system, 'حسب النظام', Icons.brightness_auto_rounded),
+            (ThemeMode.light, 'فاتح', Icons.light_mode_rounded),
+            (ThemeMode.dark, 'داكن', Icons.dark_mode_rounded),
+          ])
+            ListTile(
+              leading: Icon(icon),
+              title: Text(label),
+              trailing: themeMode.value == m ? Icon(Icons.check_rounded, color: Theme.of(context).colorScheme.primary) : null,
+              onTap: () => Navigator.pop(context, m),
+            ),
+        ]),
+      ),
+    );
+    if (mode == null) return;
+    themeMode.value = mode;
+    (await SharedPreferences.getInstance()).setString('theme', mode.name);
+  }
 
-  Widget _button(String label, IconData icon, {bool dark = false, required VoidCallback onTap}) => SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: FilledButton.icon(
-          onPressed: busy ? null : onTap,
-          icon: Icon(icon),
-          label: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          style: FilledButton.styleFrom(
-            backgroundColor: dark ? const Color(0xFF18181B) : const Color(0xFFE4E4E7),
-            foregroundColor: dark ? Colors.white : const Color(0xFF18181B),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  Widget _card({required Widget child, bool dashed = false}) {
+    final c = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: dashed ? c.surfaceContainerHighest.withValues(alpha: .5) : c.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: c.outline, width: dashed ? 1.5 : 1),
+      ),
+      child: child,
+    );
+  }
+
+  // dark: true is the main action, drawn in the VoiceMix gradient
+  Widget _button(String label, IconData icon, {bool dark = false, required VoidCallback onTap}) {
+    final c = Theme.of(context).colorScheme;
+    final enabled = !busy;
+    return Opacity(
+      opacity: enabled ? 1 : .45,
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          height: 54,
+          decoration: BoxDecoration(
+            gradient: dark ? vmGradient : null,
+            color: dark ? null : c.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: enabled ? onTap : null,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, color: dark ? Colors.white : c.onSurface),
+              const SizedBox(width: 8),
+              Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: dark ? Colors.white : c.onSurface)),
+            ]),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class History extends StatefulWidget {
@@ -326,7 +425,7 @@ class _HistoryState extends State<History> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('سجل النصوص')),
         body: raw.isEmpty
-            ? const Center(child: Text('لسا ما في نصوص محفوظة', style: TextStyle(color: Colors.black54)))
+            ? Center(child: Text('لسا ما في نصوص محفوظة', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)))
             : ListView.separated(
                 padding: const EdgeInsets.all(16),
                 itemCount: raw.length,

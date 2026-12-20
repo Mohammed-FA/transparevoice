@@ -1,11 +1,16 @@
 {
-  "name": "TranspareVoice",
-  "short_name": "TranspareVoice",
+  "name": "VoiceMix",
+  "short_name": "VoiceMix",
+  "description": "تحويل الصوت إلى نص ومشغل موسيقى يعمل بدون إنترنت",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#100D1C",
+  "theme_color": "#100D1C",
   "lang": "ar",
   "dir": "rtl",
-  "icons": [{ "src": "web/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+  "icons": [
+    { "src": "web/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "web/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
 }

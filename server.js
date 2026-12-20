@@ -9,13 +9,21 @@ const PORT = process.env.PORT || 3000;
 // whitelist instead of serving the folder, so .env and server.js can never be downloaded
 const files = {
   '/': ['index.html', 'text/html; charset=utf-8'],
-  '/history.html': ['history.html', 'text/html; charset=utf-8'],
   '/music.html': ['music.html', 'text/html; charset=utf-8'],
+  '/history.html': ['history.html', 'text/html; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript'],
+  '/store.js': ['store.js', 'text/javascript'],
+  '/player.js': ['player.js', 'text/javascript'],
+  '/id3.js': ['id3.js', 'text/javascript'],
+  '/split.js': ['split.js', 'text/javascript'],
+  '/styles.css': ['styles.css', 'text/css'],
+  '/icons.svg': ['icons.svg', 'image/svg+xml'],
   '/sw.js': ['sw.js', 'text/javascript'],
   '/manifest.json': ['manifest.json', 'application/manifest+json'],
-  '/split.js': ['split.js', 'text/javascript'],
   '/web/favicon.png': ['web/favicon.png', 'image/png'],
   '/web/apple-touch-icon.png': ['web/apple-touch-icon.png', 'image/png'],
+  '/web/icon-192.png': ['web/icon-192.png', 'image/png'],
+  '/web/icon-512.png': ['web/icon-512.png', 'image/png'],
 };
 
 http.createServer(async (req, res) => {
