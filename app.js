@@ -671,15 +671,19 @@ function drawWave() {
 }
 
 /* ---------- songs ---------- */
+// null = this device can't play it; 0 = playable but length unknown yet
 const probeDuration = (blob) => new Promise((ok) => {
   const a = new Audio(), u = URL.createObjectURL(blob);
-  const done = (d) => { URL.revokeObjectURL(u); ok(isFinite(d) ? d : 0); };
+  const done = (d) => { URL.revokeObjectURL(u); ok(d === null ? null : isFinite(d) ? d : 0); };
   a.preload = 'metadata';
   a.onloadedmetadata = () => done(a.duration);
-  a.onerror = () => done(0);
+  a.onerror = () => done(null);
   setTimeout(() => done(0), 6000);
   a.src = u;
 });
+
+// iPhone often gives no type for files from downloader apps; without the right type Safari won't play them
+const typeByExt = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', amr: 'audio/amr', caf: 'audio/x-caf', aiff: 'audio/aiff', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp' };
 
 async function addSongs(files) {
   let added = 0;
@@ -690,8 +694,11 @@ async function addSongs(files) {
       let tag = {};
       try { tag = readId3(buf); } catch {} // a broken tag shouldn't stop the song being added
       // copied into a plain Blob: older iOS Safari fails to store File objects in IndexedDB
-      const blob = new Blob([buf], { type: f.type || 'audio/mpeg' });
-      const s = { name: tag.title || f.name.replace(/\.[^.]+$/, ''), artist: tag.artist || '', album: tag.album || '', cover: tag.cover || null, blob, fav: false, addedAt: Date.now(), duration: await probeDuration(blob) };
+      const blob = new Blob([buf], { type: f.type || typeByExt[f.name.split('.').pop().toLowerCase()] || 'audio/mpeg' });
+      // the pickers accept any file (iPhone greys out audio types it doesn't label as audio), so check it really plays
+      const duration = await probeDuration(blob);
+      if (duration === null) throw new Error(t('هالملف مش صوت أو فيديو بيشتغل على هالجهاز', 'not an audio or video file this device can play'));
+      const s = { name: tag.title || f.name.replace(/\.[^.]+$/, ''), artist: tag.artist || '', album: tag.album || '', cover: tag.cover || null, blob, fav: false, addedAt: Date.now(), duration };
       s.id = await db.put('songs', s);
       S.songs.push(s);
       added++;
