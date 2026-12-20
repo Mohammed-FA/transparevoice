@@ -521,6 +521,8 @@ function openDialog(html, cls = '', kind = '') {
     dlg.returnValue = '';
     dlg.onclose = () => { dlg.dataset.kind = ''; ok(dlg.returnValue); };
     dlg.showModal();
+    // menus open with nothing highlighted (showModal focuses the first button); fields with autofocus keep it
+    if (!dlg.querySelector('[autofocus]')) dlg.focus();
   });
 }
 dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(''); }); // tap outside closes

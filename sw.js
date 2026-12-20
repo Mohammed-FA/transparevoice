@@ -1,5 +1,5 @@
 // Offline support: every page and the CDN files it loads are cached, so the site opens without internet.
-const CACHE = 'tv-v7'; // bump on every release so phones fetch the new pages
+const CACHE = 'tv-v8'; // bump on every release so phones fetch the new pages
 const SHELL = ['./', 'app.js', 'store.js', 'player.js', 'id3.js', 'split.js', 'styles.css', 'icons.svg', 'manifest.json', 'music.html', 'history.html',
   'web/favicon.png', 'web/apple-touch-icon.png', 'web/icon-192.png', 'web/icon-512.png'];
 
