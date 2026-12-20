@@ -6,6 +6,8 @@
 <title>TranspareVoice</title>
 <link rel="icon" type="image/png" href="web/favicon.png">
 <link rel="apple-touch-icon" href="web/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
@@ -82,7 +84,7 @@
     <textarea id="out" dir="auto" aria-label="النص المستخرج" class="w-full min-h-[220px] rounded-xl bg-zinc-50 border border-zinc-200 p-4 leading-8 text-[17px] text-zinc-800 resize-y focus:outline-none focus:border-zinc-400"></textarea>
   </section>
 
-  <p class="mt-8 text-center"><a href="history.html" class="text-zinc-500 underline hover:text-zinc-800">سجل الفويسات من الموبايل</a></p>
+  <p class="mt-8 text-center"><a href="music.html" class="text-zinc-500 underline hover:text-zinc-800">أغانيي</a> · <a href="history.html" class="text-zinc-500 underline hover:text-zinc-800">سجل الفويسات من الموبايل</a></p>
 </main>
 
 <script type="module">
@@ -134,7 +136,7 @@ async function transcribe(blob, name) {
     $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
     status('');
   } catch (e) {
-    status('صار خطأ: ' + e.message);
+    status(navigator.onLine ? 'صار خطأ: ' + e.message : 'التحويل لنص بدو إنترنت');
   } finally {
     $('bar').classList.remove('indeterminate');
     $('bar').style.width = '0';
@@ -188,5 +190,6 @@ $('save').onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 </script>
+<script>navigator.serviceWorker?.register('sw.js');</script>
 </body>
 </html>

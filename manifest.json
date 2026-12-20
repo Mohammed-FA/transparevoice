@@ -1,0 +1,11 @@
+{
+  "name": "TranspareVoice",
+  "short_name": "TranspareVoice",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [{ "src": "web/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

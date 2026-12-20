@@ -10,6 +10,9 @@ const PORT = process.env.PORT || 3000;
 const files = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/history.html': ['history.html', 'text/html; charset=utf-8'],
+  '/music.html': ['music.html', 'text/html; charset=utf-8'],
+  '/sw.js': ['sw.js', 'text/javascript'],
+  '/manifest.json': ['manifest.json', 'application/manifest+json'],
   '/split.js': ['split.js', 'text/javascript'],
   '/web/favicon.png': ['web/favicon.png', 'image/png'],
   '/web/apple-touch-icon.png': ['web/apple-touch-icon.png', 'image/png'],

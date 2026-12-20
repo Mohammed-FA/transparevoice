@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>سجل الفويسات · TranspareVoice</title>
 <link rel="icon" type="image/png" href="web/favicon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
@@ -76,5 +78,6 @@ db('?select=*&order=id.desc') // newest first; ids grow in the order voices were
   .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.message); items = j; render(); })
   .catch((e) => ($('status').textContent = 'صار خطأ: ' + e.message));
 </script>
+<script>navigator.serviceWorker?.register('sw.js');</script>
 </body>
 </html>
