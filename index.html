@@ -84,7 +84,7 @@
     <textarea id="out" dir="auto" aria-label="النص المستخرج" class="w-full min-h-[220px] rounded-xl bg-zinc-50 border border-zinc-200 p-4 leading-8 text-[17px] text-zinc-800 resize-y focus:outline-none focus:border-zinc-400"></textarea>
   </section>
 
-  <p class="mt-8 text-center"><a href="music.html" class="text-zinc-500 underline hover:text-zinc-800">أغانيي</a> · <a href="history.html" class="text-zinc-500 underline hover:text-zinc-800">سجل الفويسات من الموبايل</a></p>
+  <p class="mt-8 text-center"><a href="music.html" class="text-zinc-500 underline hover:text-zinc-800">أغانيي</a> · <a href="history.html" class="text-zinc-500 underline hover:text-zinc-800">سجل النصوص</a></p>
 </main>
 
 <script type="module">
@@ -132,6 +132,10 @@ async function transcribe(blob, name) {
     $('out').value = texts.filter(Boolean).join(' ');
     const mins = audio.length / 16000 / 60;
     $('meta').textContent = `${name} · ${mins < 1 ? Math.round(mins * 60) + ' ثانية' : mins.toFixed(1) + ' دقيقة'} صوت · خلص خلال ${((performance.now() - t0) / 1000).toFixed(1)} ثانية`;
+    // history stays on this device only
+    const saved = JSON.parse(localStorage.voices || '[]');
+    saved.unshift({ id: Date.now(), name, text: $('out').value, at: new Date().toISOString() });
+    localStorage.voices = JSON.stringify(saved);
     $('result').hidden = false;
     $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
     status('');

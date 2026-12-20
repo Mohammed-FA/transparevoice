@@ -4,12 +4,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 // Passed at build time: flutter run --dart-define-from-file=../.env
 const groqKey = String.fromEnvironment('GROQ_API_KEY');
-// Supabase project: every transcription is saved there so history.html on the laptop can see it
-const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-const supabaseKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 const myWhatsApp = '970597532729'; // wa.me wants the number without + or leading zeros
 const native = MethodChannel('transparevoice');
 const videoExts = {'mp4', 'mov', '3gp', 'mkv', 'avi', 'webm'};
@@ -130,21 +128,14 @@ class _HomeState extends State<Home> {
         await _remember(saved);
       });
 
-  // saves to the site's history; a failure only warns, the text is already on screen
+  // history stays on this phone only, newest first; each entry is a JSON {name, text, at}
   Future<void> _remember(List<(String, String)> voices) async {
-    if (supabaseUrl.isEmpty) return;
-    setState(() => status = 'عم يحفظ بالسجل...');
-    try {
-      // one at a time so the ids (and the history page's order) follow the voices' order
-      for (final (name, t) in voices) {
-        final r = await http.post(Uri.parse('$supabaseUrl/rest/v1/voices'),
-            headers: {'content-type': 'application/json', 'apikey': supabaseKey},
-            body: jsonEncode({'name': name, 'text': t}));
-        if (r.statusCode != 201) throw 'HTTP ${r.statusCode}';
-      }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما انحفظ بالسجل: $e')));
-    }
+    final prefs = await SharedPreferences.getInstance();
+    final at = DateTime.now().toIso8601String();
+    await prefs.setStringList('voices', [
+      for (final (name, t) in voices.reversed) jsonEncode({'name': name, 'text': t, 'at': at}),
+      ...?prefs.getStringList('voices'),
+    ]);
   }
 
   void _done(String t, String what, DateTime t0) {
@@ -262,6 +253,12 @@ class _HomeState extends State<Home> {
                 ]),
               ),
             ],
+            const SizedBox(height: 20),
+            TextButton.icon(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const History())),
+              icon: const Icon(Icons.history_rounded),
+              label: const Text('سجل النصوص'),
+            ),
           ],
         ),
       ),
@@ -291,5 +288,66 @@ class _HomeState extends State<Home> {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
+      );
+}
+
+class History extends StatefulWidget {
+  const History({super.key});
+  @override
+  State<History> createState() => _HistoryState();
+}
+
+class _HistoryState extends State<History> {
+  List<String> raw = [];
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) => setState(() => raw = p.getStringList('voices') ?? []));
+  }
+
+  Future<void> _delete(int i) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        content: const Text('أكيد بدك تحذف هالنص؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لا')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('احذف')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => raw.removeAt(i));
+    (await SharedPreferences.getInstance()).setStringList('voices', raw);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('سجل النصوص')),
+        body: raw.isEmpty
+            ? const Center(child: Text('لسا ما في نصوص محفوظة', style: TextStyle(color: Colors.black54)))
+            : ListView.separated(
+                padding: const EdgeInsets.all(16),
+                itemCount: raw.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, i) {
+                  final v = jsonDecode(raw[i]) as Map<String, dynamic>;
+                  final text = v['text'] as String;
+                  return Card(
+                    child: ListTile(
+                      title: Text(v['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text('${(v['at'] as String).substring(0, 16).replaceFirst('T', ' ')}\n${text.isEmpty ? '(ما في كلام)' : text}'),
+                      isThreeLine: true,
+                      // tap to copy
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(text: text));
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم النسخ ✓')));
+                      },
+                      trailing: IconButton(tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: () => _delete(i)),
+                    ),
+                  );
+                },
+              ),
       );
 }

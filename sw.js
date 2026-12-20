@@ -1,5 +1,5 @@
 // Offline support: every page and the CDN files it loads are cached, so the site opens without internet.
-const CACHE = 'tv-v1';
+const CACHE = 'tv-v2'; // bump on every release so phones fetch the new pages
 const SHELL = ['./', 'music.html', 'history.html', 'split.js', 'manifest.json', 'web/favicon.png', 'web/apple-touch-icon.png'];
 
 self.oninstall = (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); };
