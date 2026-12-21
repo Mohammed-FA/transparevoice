@@ -27,6 +27,7 @@ function load(k, play = true) {
   localStorage.lastSong = s.id;
   if (play) audio.play().catch(() => {});
   setMetadata(s);
+  bindControls();
   emit();
 }
 
@@ -130,6 +131,7 @@ audio.addEventListener('timeupdate', () => {
 });
 for (const e of ['play', 'pause']) audio.addEventListener(e, () => {
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
+  if (e === 'play') bindControls(); // iOS can drop the buttons after a pause; give them back every time playback starts
   emit();
 });
 
@@ -145,10 +147,17 @@ function setMetadata(s) {
   });
 }
 const handlers = {
-  play: () => audio.play(),
+  play: () => audio.play().catch(() => {}),
   pause: () => audio.pause(),
   previoustrack: prev,
   nexttrack: () => next(),
   seekto: (d) => { audio.currentTime = d.seekTime; },
+  // no 10-second skip: with these set iOS shows skip buttons instead of previous / next
+  seekbackward: null,
+  seekforward: null,
 };
-for (const [k, f] of Object.entries(handlers)) try { navigator.mediaSession?.setActionHandler(k, f); } catch {}
+// iOS ignores handlers registered before anything has played, so this runs again on every play and track change
+function bindControls() {
+  for (const [k, f] of Object.entries(handlers)) try { navigator.mediaSession?.setActionHandler(k, f); } catch {}
+}
+bindControls();
