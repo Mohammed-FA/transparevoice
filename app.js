@@ -27,7 +27,7 @@ const S = {
   musicQ: '', musicSort: localStorage.musicSort || 'date', musicTab: 'songs',
   histQ: '', histSort: 'new',
 };
-const TX = { file: null, name: '', size: 0, duration: 0, lang: localStorage.txLang ?? 'ar', state: 'idle', stage: '', parts: [], text: '', error: '', ctl: null, t0: 0, took: 0, entryId: null };
+const TX = { files: [], lang: localStorage.txLang ?? 'ar', state: 'idle', stage: '', parts: [], text: '', error: '', ctl: null, t0: 0, took: 0, entryId: null };
 const REC = { state: 'idle', ms: 0, since: 0 };
 const song = (id) => S.songs.find((s) => s.id === +id);
 // long-press selection: kind is 'song' or 'hist'; ctx is the song list it started in
@@ -154,26 +154,28 @@ function home() {
 
 const langSeg = () => `<div><span class="label">${t('لغة الكلام', 'Spoken language')}</span>${seg('txLang', [['ar', 'العربية'], ['en', 'English'], ['', t('تلقائي', 'Auto')]], TX.lang, t('لغة الكلام', 'Spoken language'))}</div>`;
 const offlineNote = () => (navigator.onLine ? '' : `<div class="notice">${ic('wifi-off', 'sm')}<span>${t('التحويل لنص بيحتاج إنترنت لأنه بيتم عبر Groq. وصّل النت وجرّب. الأغاني بتشتغل عادي بدون نت.', 'Transcription needs internet (it runs on Groq). Connect and try again. Music still plays offline.')}</span></div>`);
-const fileRow = () => `<div class="row"><span class="badge-icon">${ic(/^video\//.test(TX.file?.type) ? 'file-audio' : 'audio-lines')}</span>
-  <span class="main"><span class="title">${esc(TX.name)}</span><span class="sub ltr" style="text-align:start">${fmtSize(TX.size)}${TX.duration ? ` · ${fmtTime(TX.duration)}` : ''}</span></span>
-  ${TX.state === 'working' ? '' : `<button class="iconbtn" data-act="txClear" aria-label="${t('إزالة الملف', 'Remove file')}">${ic('x')}</button>`}</div>`;
+const txName = () => (TX.files.length === 1 ? TX.files[0].name : plural(TX.files.length, 'ملفات', 'file'));
+const fileRow = (name, size, duration, type, i) => `<div class="row"><span class="badge-icon">${ic(/^video\//.test(type) ? 'file-audio' : 'audio-lines')}</span>
+  <span class="main"><span class="title">${esc(name)}</span><span class="sub ltr" style="text-align:start">${fmtSize(size)}${duration ? ` · ${fmtTime(duration)}` : ''}</span></span>
+  ${i === undefined ? '' : `<button class="iconbtn" data-act="txRemove" data-i="${i}" aria-label="${t('إزالة الملف', 'Remove file')}">${ic('x')}</button>`}</div>`;
+const partsDuration = (f) => TX.parts.reduce((s, p) => s + (!f || p.file === f ? p.sec : 0), 0);
 
 function transcribe() {
   const h = head(t('تحويل الصوت لنص', 'Audio to text'), { back: '#/' });
   if (TX.state === 'working') return h + working();
   if (TX.state === 'done') return h + result();
-  if (!TX.file) {
+  if (!TX.files.length) {
     const bars = [14, 26, 40, 22, 54, 34, 18, 0, 0, 0, 18, 34, 54, 22, 40, 26, 14].map((v) => `<i style="height:${v}px;${v ? '' : 'visibility:hidden'}"></i>`).join('');
     return `${h}<section class="card drop stack" data-drop>
         <div class="mic-art"><div class="bars">${bars}</div><span class="bubble">${ic('mic')}</span></div>
-        <h2>${t('ارفع ملفاً صوتياً أو مرئياً', 'Upload an audio or video file')}<br><span class="muted small">${t('أو سجّل مباشرة', 'or record directly')}</span></h2>
-        <label class="btn block" for="filePick" tabindex="0" data-key-click>${ic('upload', 'sm')}${t('اختيار ملف', 'Choose a file')} <span class="hint">${t('(صوت / فيديو)', '(audio / video)')}</span></label>
+        <h2>${t('ارفع ملفات صوتية أو مرئية', 'Upload audio or video files')}<br><span class="muted small">${t('أو سجّل مباشرة', 'or record directly')}</span></h2>
+        <label class="btn block" for="filePick" tabindex="0" data-key-click>${ic('upload', 'sm')}${t('اختيار ملفات', 'Choose files')} <span class="hint">${t('(صوت / فيديو)', '(audio / video)')}</span></label>
         <a class="btn block" href="#/record">${ic('mic', 'sm')}${t('تسجيل صوتي', 'Record voice')}</a>
         <p class="caption muted ltr">MP3 · WAV · M4A · MP4 · WEBM · OGG · OPUS</p>
       </section>
       <div class="stack mt">${langSeg()}${offlineNote()}</div>`;
   }
-  return `${h}<div class="stack">${fileRow()}${langSeg()}
+  return `${h}<div class="stack">${TX.files.map((f, i) => fileRow(f.name, f.size, partsDuration(f), f.type, i)).join('')}${langSeg()}
     ${TX.state === 'error' ? `<div class="notice error" role="alert">${ic('info', 'sm')}<span>${esc(TX.error)}</span></div>` : ''}
     ${offlineNote()}
     <button class="btn primary block" data-act="txStart" ${navigator.onLine ? '' : 'disabled'}>${ic(TX.state === 'error' ? 'rotate-ccw' : 'audio-lines', 'sm')}${TX.state === 'error' ? t('إعادة المحاولة', 'Try again') : t('بدء التحويل', 'Start transcribing')}</button></div>`;
@@ -191,7 +193,7 @@ function working() {
     <div class="ring ${indet ? 'spin' : ''}" style="--p:${indet ? 28 : pct}" role="progressbar" aria-valuemin="0" aria-valuemax="100" ${indet ? '' : `aria-valuenow="${pct}"`}>
       ${indet ? ic('audio-lines') : `<span class="pct ltr">${pct}%</span>`}</div>
     <p class="muted" role="status">${TX.stage === 'decode' ? t('عم يقرأ الصوت...', 'Reading the audio...') : t('جاري تحويل الصوت إلى نص...', 'Turning speech into text...')}</p>
-    <div style="width:100%">${fileRow()}</div>
+    <div style="width:100%">${fileRow(txName(), TX.files.reduce((s, f) => s + f.size, 0), partsDuration(), TX.files[0].type)}</div>
     <ul class="steps">${step(0, t('تحليل الصوت', 'Analyzing audio'))}${step(1, t('التعرف على الكلام', 'Recognizing speech') + (n > 1 ? ` <span class="ltr">(${done}/${n})</span>` : ''))}${step(2, t('تحويل إلى نص', 'Building the text'))}</ul>
     ${n > 1 ? `<div class="parts ltr" aria-label="${t('الأجزاء', 'Parts')}">${TX.parts.map((p, k) => `<span class="${p.state}">${k + 1}</span>`).join('')}</div>` : ''}
     <button class="btn block" data-act="txCancel">${ic('x', 'sm')}${t('إلغاء', 'Cancel')}</button></div>`;
@@ -200,7 +202,7 @@ function working() {
 function result() {
   return `<div class="success"><span class="seal">${ic('file-text', 'lg')}</span>
       <h2>${ic('check', 'sm')}${t('تم التحويل بنجاح', 'Transcription complete')}</h2>
-      <p class="muted small">${esc(TX.name)} · ${fmtTime(TX.duration)} · ${t(`خلص خلال ${TX.took.toFixed(1)} ثانية`, `done in ${TX.took.toFixed(1)}s`)}</p></div>
+      <p class="muted small">${esc(txName())} · ${fmtTime(partsDuration())} · ${t(`خلص خلال ${TX.took.toFixed(1)} ثانية`, `done in ${TX.took.toFixed(1)}s`)}</p></div>
     <label class="label" for="txText">${t('النص (فيك تعدّله)', 'Text (you can edit it)')}</label>
     <textarea id="txText" class="textarea" dir="auto" data-input="txText" data-change="txSave">${esc(TX.text)}</textarea>
     <div class="actions3">
@@ -570,33 +572,42 @@ function toast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
-/* ---------- transcription (Groq through /api/transcribe, unchanged) ---------- */
-function loadFile(blob, name) {
+/* ---------- transcription (Groq through /api/transcribe) ---------- */
+// GitHub Pages only serves files and answers POST with 405, so that copy uses the Vercel server
+const API = (location.hostname.endsWith('.github.io') ? 'https://transparevoice.vercel.app' : '') + '/api/transcribe';
+function loadFiles(files) {
   if (TX.state === 'working') return toast(t('في تحويل شغّال، استنى يخلص أو ألغيه.', 'A transcription is running. Wait or cancel it.'));
-  Object.assign(TX, { file: blob, name, size: blob.size, duration: 0, state: 'ready', stage: '', parts: [], text: '', error: '', entryId: null });
+  Object.assign(TX, { files, state: 'ready', stage: '', parts: [], text: '', error: '', entryId: null });
   if (location.hash !== '#/transcribe') location.hash = '#/transcribe';
   else render();
 }
 
 async function startTx() {
-  if (!TX.file || TX.state === 'working') return;
+  if (!TX.files.length || TX.state === 'working') return;
   if (!navigator.onLine) { Object.assign(TX, { state: 'error', error: t('ما في إنترنت. التحويل بيحتاج اتصال.', 'No internet. Transcription needs a connection.') }); return render(); }
   Object.assign(TX, { state: 'working', error: '', ctl: new AbortController(), t0: performance.now() });
   const signal = TX.ctl.signal;
   try {
     if (!TX.parts.length) {
       TX.stage = 'decode'; render();
-      let audio;
+      const parts = [];
+      // A 16kHz AudioContext resamples to what Whisper expects and pulls the audio track out of videos
+      const ctx = new AudioContext({ sampleRate: 16000 });
       try {
-        // A 16kHz AudioContext resamples to what Whisper expects and pulls the audio track out of videos
-        const ctx = new AudioContext({ sampleRate: 16000 });
-        audio = (await ctx.decodeAudioData(await TX.file.arrayBuffer())).getChannelData(0);
-        ctx.close();
-      } catch { throw new Error(t('ما قدرت أقرأ هالملف. جرّب ملف صوت أو فيديو تاني.', "Couldn't read this file. Try another audio or video file.")); }
-      if (signal.aborted) throw new DOMException('', 'AbortError');
-      TX.duration = audio.length / 16000;
-      // 10-minute chunks (~2.4MB MP3 each, under Groq's 25MB limit), all sent in parallel
-      TX.parts = splitAudio(audio, 16000, 600).map((c) => ({ mp3: encodeMp3(c), text: null, state: 'wait' }));
+        for (const file of TX.files) {
+          try {
+            const audio = (await ctx.decodeAudioData(await file.arrayBuffer())).getChannelData(0);
+            // 10-minute chunks (~2.4MB MP3 each, under Groq's 25MB limit), all sent in parallel
+            for (const c of splitAudio(audio, 16000, 600)) parts.push({ file, sec: c.length / 16000, mp3: encodeMp3(c), text: null, state: 'wait' });
+          } catch {
+            // one bad file shouldn't throw away the others' text
+            parts.push({ file, sec: 0, bad: true, text: t('(ما قدرت أقرأ هالملف)', "(couldn't read this file)"), state: 'done' });
+          }
+          if (signal.aborted) throw new DOMException('', 'AbortError');
+        }
+      } finally { ctx.close(); }
+      if (parts.every((p) => p.bad)) throw new Error(t('ما قدرت أقرأ الملف. جرّب ملف صوت أو فيديو تاني.', "Couldn't read the file. Try another audio or video file."));
+      TX.parts = parts;
     }
     TX.stage = 'send'; render();
     const results = await Promise.allSettled(TX.parts.map(async (p) => {
@@ -607,7 +618,7 @@ async function startTx() {
         fd.append('file', p.mp3, 'audio.mp3');
         fd.append('model', 'whisper-large-v3-turbo');
         if (TX.lang) fd.append('language', TX.lang);
-        const r = await fetch('/api/transcribe', { method: 'POST', body: fd, signal });
+        const r = await fetch(API, { method: 'POST', body: fd, signal });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error?.message || 'HTTP ' + r.status);
         p.text = (j.text || '').trim();
@@ -623,22 +634,24 @@ async function startTx() {
       const n = TX.parts.filter((p) => p.state === 'fail').length;
       throw new Error((navigator.onLine ? '' : t('انقطع الإنترنت. ', 'The connection dropped. ')) + (TX.parts.length > 1 ? t(`فشل ${n} من ${TX.parts.length} أجزاء. `, `${n} of ${TX.parts.length} parts failed. `) : '') + failed.reason.message);
     }
-    TX.text = TX.parts.map((p) => p.text).filter(Boolean).join(' ');
+    const texts = TX.files.map((f) => TX.parts.filter((p) => p.file === f).map((p) => p.text).filter(Boolean).join(' '));
+    // several files come out numbered in one text, like the Android app
+    TX.text = texts.length === 1 ? texts[0] : texts.map((x, i) => `${t('الفويس', 'Voice')} ${i + 1}\n${x || t('(ما في كلام)', '(no speech)')}`).join('\n\n');
     TX.took = (performance.now() - TX.t0) / 1000;
     TX.state = 'done';
-    const entry = { id: Date.now(), name: TX.name, text: TX.text, at: new Date().toISOString(), lang: TX.lang, duration: Math.round(TX.duration) };
+    const entry = { id: Date.now(), name: txName(), text: TX.text, at: new Date().toISOString(), lang: TX.lang, duration: Math.round(partsDuration()) };
     S.hist.unshift(entry);
     TX.entryId = entry.id;
     if (!setHistory(S.hist)) toast(t('ما قدرت أحفظ بالسجل: المساحة ممتلئة', "Couldn't save to history: storage is full"));
   } catch (e) {
     if (e.name === 'AbortError') { TX.state = 'ready'; toast(t('انلغى التحويل', 'Transcription cancelled')); }
-    else Object.assign(TX, { state: 'error', error: e.message }); // the file and finished parts stay, so "try again" continues
+    else Object.assign(TX, { state: 'error', error: e.message }); // the files and finished parts stay, so "try again" continues
   }
   render();
 }
 
 function textOf(src) {
-  if (src === 'tx') return { text: TX.text, name: TX.name };
+  if (src === 'tx') return { text: TX.text, name: txName() };
   const h = S.hist.find((x) => x.id === +src.slice(2));
   return { text: h?.text ?? '', name: h?.name ?? 'transcript' };
 }
@@ -668,7 +681,7 @@ async function recStart() {
       const discard = REC.discard;
       Object.assign(REC, { state: 'idle', ms: 0 });
       if (discard) return render();
-      loadFile(new Blob(parts, { type: rec.mimeType }), t('تسجيل صوتي', 'Voice recording'));
+      loadFiles([new File(parts, t('تسجيل صوتي', 'Voice recording'), { type: rec.mimeType })]);
       startTx();
     };
     rec.start();
@@ -947,8 +960,13 @@ const act = {
   txLang: ({ v }) => { TX.lang = v; localStorage.txLang = v; render(); },
   txStart: startTx,
   txCancel: () => TX.ctl?.abort(),
-  txClear: () => { Object.assign(TX, { file: null, state: 'idle', parts: [], error: '' }); render(); },
-  txNew: () => { Object.assign(TX, { file: null, state: 'idle', parts: [], text: '', error: '', entryId: null }); render(); },
+  txRemove: ({ i }) => {
+    const [f] = TX.files.splice(+i, 1);
+    Object.assign(TX, { state: TX.files.length ? 'ready' : 'idle', parts: TX.parts.filter((p) => p.file !== f), error: '' });
+    if (TX.parts.every((p) => p.bad)) TX.parts = [];
+    render();
+  },
+  txNew: () => { Object.assign(TX, { files: [], state: 'idle', parts: [], text: '', error: '', entryId: null }); render(); },
   recStart,
   recPause: () => { REC.rec.pause(); REC.ms += Date.now() - REC.since; REC.state = 'paused'; render(); },
   recResume: () => { REC.rec.resume(); REC.since = Date.now(); REC.state = 'recording'; render(); },
@@ -1064,7 +1082,7 @@ document.addEventListener('keydown', (e) => {
 // textareas save when the app goes to the background too (iOS may never fire change)
 document.addEventListener('visibilitychange', () => { const el = document.activeElement; if (document.hidden && el?.dataset?.change) changes[el.dataset.change]?.(el); });
 
-$('filePick').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) loadFile(f, f.name); });
+$('filePick').addEventListener('change', (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) loadFiles(fs); });
 $('songPick').addEventListener('change', (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addSongs(fs); });
 document.addEventListener('dragover', (e) => { const d = e.target.closest?.('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
 document.addEventListener('dragleave', (e) => e.target.closest?.('[data-drop]')?.classList.remove('over'));
@@ -1073,8 +1091,8 @@ document.addEventListener('drop', (e) => {
   if (!d) return;
   e.preventDefault();
   d.classList.remove('over');
-  const f = e.dataTransfer.files[0];
-  if (f) loadFile(f, f.name);
+  const fs = [...e.dataTransfer.files];
+  if (fs.length) loadFiles(fs);
 });
 addEventListener('online', render);
 addEventListener('offline', render);

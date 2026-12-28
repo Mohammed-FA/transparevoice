@@ -3,6 +3,7 @@
 export const config = { api: { bodyParser: false } };
 
 export default async function handler(req, res) {
+  res.setHeader('access-control-allow-origin', 'https://mohammed-fa.github.io'); // the GitHub Pages copy calls this server
   if (req.method !== 'POST') return res.status(405).end();
   try {
     const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
